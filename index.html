@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>CineMap — 지도 위 나만의 기록</title>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Han+Serif+K:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* 8. 지도 및 테마 색상 (흰색 없이 따뜻한 톤) */
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --text: #1c1c1e;
+      --text2: #636366;
+      --border: #e5e5ea;
+      --star-empty: #d1d1d6;
+      --radius: 14px;
+      /* 지도 스타일용 컬러 변수 */
+      --color-water: #9FB1C0; 
+      --color-landscape: #E5DFD3;
+      --color-grass: #9BB08D;
+      --color-poi: #D6CFBC;
+    }
+    /* 전역 폰트 본명조 적용 */
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Source Han Serif K', serif !important; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+
+    /* 지도 */
+    #map { width: 100%; height: 100%; }
+
+    /* 검색창 */
+    .search-wrap {
+      position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
+      z-index: 10; width: 92%; max-width: 420px;
+    }
+    .search-box {
+      width: 100%; padding: 14px 18px; border-radius: var(--radius);
+      border: 1px solid var(--border); background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(12px); font-size: 15px; outline: none;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06); transition: box-shadow .2s;
+      color: var(--text);
+    }
+
+    /* 5. 연관검색어 결과창 스타일 */
+    .pac-container {
+      border-radius: 16px !important; border: 1px solid var(--border) !important;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.10) !important;
+      margin-top: 8px !important; font-family: 'Source Han Serif K', serif !important;
+    }
+
+    /* 사이드 패널 */
+    .side-panel {
+      position: fixed; top: 0; right: 0; width: 100%; max-width: 460px; height: 100%;
+      background: var(--surface); box-shadow: -8px 0 40px rgba(0,0,0,0.08);
+      z-index: 100; transform: translateX(110%);
+      transition: transform .35s cubic-bezier(.32,.72,0,1);
+      display: flex; flex-direction: column;
+    }
+    .side-panel.open { transform: translateX(0); }
+    .panel-header {
+      padding: 22px 24px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .panel-title { font-size: 20px; font-weight: 700; }
+    .close-btn {
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: var(--bg); cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; color: var(--text2);
+    }
+
+    /* 탭 */
+    .tabs { display: flex; padding: 0 24px; border-bottom: 1px solid var(--border); gap: 20px; }
+    .tab { padding: 14px 2px; font-size: 15px; font-weight: 600; color: var(--text2); cursor: pointer; border: none; background: none; }
+    .tab.active { color: var(--text); }
+    .tab.active::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background: var(--text); }
+
+    .panel-body { flex: 1; overflow-y: auto; padding: 24px; }
+
+    /* 폼 요소 */
+    .field { margin-bottom: 22px; }
+    .label { display: block; font-size: 12px; font-weight: 700; color: var(--text2); margin-bottom: 8px; letter-spacing: 0.6px; }
+    input[type="text"], textarea {
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      border: 1px solid var(--border); background: #fafafa; font-size: 15px; outline: none;
+    }
+
+    /* 유형 선택 */
+    .type-segment { display: flex; gap: 8px; }
+    .type-btn {
+      flex: 1; padding: 11px; border-radius: 12px; border: 1px solid var(--border);
+      background: #fafafa; cursor: pointer; font-size: 14px; font-weight: 700; text-align: center;
+    }
+    .type-btn.active { background: var(--text); color: #fff; }
+
+    /* 별점 */
+    .stars { display: flex; gap: 6px; font-size: 28px; cursor: pointer; }
+    .star { color: var(--star-empty); user-select: none; }
+    .star.filled { color: var(--text); }
+
+    /* 10. 사진 업로드 및 저장 방지 */
+    img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; pointer-events: none; }
+    .file-box {
+      position: relative; width: 100%; height: 150px; border: 2px dashed var(--border);
+      border-radius: 12px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; cursor: pointer; background: #fafafa; overflow: hidden;
+    }
+    .file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .file-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .file-remove {
+      position: absolute; top: 8px; right: 8px; width: 28px; height: 28px;
+      background: rgba(0,0,0,0.55); color: #fff; border: none; border-radius: 50%;
+      cursor: pointer; z-index: 2; display: none; align-items: center; justify-content: center;
+    }
+    .file-box.has-img .file-remove { display: flex; }
+
+    /* OTT 그리드 */
+    .ott-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .ott-btn {
+      padding: 10px 4px; border: 1px solid var(--border); border-radius: 10px;
+      background: #fafafa; cursor: pointer; font-size: 12px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+    }
+    .ott-btn.active { border-color: var(--text); background: #fff; }
+    .ott-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+    .save-btn {
+      width: 100%; padding: 16px; border-radius: 14px; border: none;
+      background: var(--text); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+
+    /* 토스트 */
+    .toast {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(140%);
+      background: rgba(28,28,30,0.95); color: #fff; padding: 12px 24px; border-radius: 12px;
+      z-index: 200; transition: transform .4s cubic-bezier(.32,.72,0,1);
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* API 경고 */
+    .api-warning {
+      position: fixed; inset: 0; background: #fff; z-index: 1000;
+      display: none; flex-direction: column; align-items: center; justify-content: center; padding: 40px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="apiWarning" class="api-warning">
+    <h2>🔑 Google API 키가 필요합니다</h2>
+    <p>코드 내 <code>GOOGLE_API_KEY</code>를 본인의 키로 교체하세요.</p>
+  </div>
+
+  <div class="search-wrap">
+    <input id="searchInput" class="search-box" type="text" placeholder="장소 검색 (연관검색어 지원)">
+  </div>
+
+  <div id="map"></div>
+
+  <div id="sidePanel" class="side-panel">
+    <div class="panel-header">
+      <div id="panelTitle" class="panel-title">새 기록 추가</div>
+      <button class="close-btn" onclick="closePanel()">✕</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('add')">등록하기</button>
+      <button class="tab" onclick="switchTab('list')">내 기록</button>
+    </div>
+    <div id="panelBody" class="panel-body">
+
+      <div id="addTab">
+        <div class="field">
+          <span class="label">사진</span>
+          <div class="file-box" id="fileBox" onclick="document.getElementById('inputImage').click()">
+            <input type="file" id="inputImage" class="file-input" accept="image/*" onchange="handleImage(this)">
+            <span class="file-placeholder">사진을 선택하세요</span>
+            <img id="imgPreview" class="file-preview" style="display:none;">
+            <button class="file-remove" onclick="event.stopPropagation(); removeImage()">×</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">유형</span>
+          <div class="type-segment">
+            <div class="type-btn active" data-type="movie" onclick="selectType(this)">영화</div>
+            <div class="type-btn" data-type="drama" onclick="selectType(this)">드라마</div>
+            <div class="type-btn" data-type="animation" onclick="selectType(this)">애니메이션</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">제목</span>
+          <input type="text" id="inputTitle" placeholder="작품 제목을 입력하세요">
+        </div>
+
+        <div class="field">
+          <span class="label">선택한 위치 (직접 수정 가능)</span>
+          <input type="text" id="selectedAddressInput" placeholder="지도를 꾹 눌러 위치를 선택하거나 입력하세요" style="background:#f8f8f8;">
+        </div>
+
+        <div class="field">
+          <span class="label">나만의 별점</span>
+          <div class="stars" id="starBox">
+            <span class="star" onclick="setRating(1)">★</span>
+            <span class="star" onclick="setRating(2)">★</span>
+            <span class="star" onclick="setRating(3)">★</span>
+            <span class="star" onclick="setRating(4)">★</span>
+            <span class="star" onclick="setRating(5)">★</span>
+          </div>
+          <input type="hidden" id="inputRating" value="0">
+        </div>
+
+        <div class="field">
+          <span class="label">메모</span>
+          <textarea id="inputMemo" placeholder="감상평을 기록하세요."></textarea>
+        </div>
+
+        <div class="field">
+          <span class="label">시청 플랫폼</span>
+          <div class="ott-grid" id="ottGrid"></div>
+          <div class="ott-link-inputs" id="ottLinks"></div>
+        </div>
+
+        <button class="save-btn" onclick="saveEntry()">기록 저장하기</button>
+      </div>
+
+      <div id="listTab" style="display:none;">
+        <div id="listContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // ⭐️ 본인의 API 키를 여기에 입력하세요
+    const GOOGLE_API_KEY = 'YOUR_API_KEY'; 
+
+    const OTT_DATA = [
+      { id: 'netflix', name: '넷플릭스', svg: '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="3"/><path d="M7 4v16l5-8V4H7zm6 0v8l5 8V4h-5z" fill="#fff"/></svg>' },
+      { id: 'disney', name: '디즈니+', svg: '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="10"/><path d="M12 7c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8c-1.7 0-3-1.3-3-3s1.3-3 3-3 3 1.3 3 3-1.3 3-3 3z" fill="#fff"/></svg>' },
+      { id: 'watcha', name: '왓챠', svg: '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="3"/><rect x="6" y="6" width="4" height="12" rx="1" fill="#fff"/><rect x="14" y="6" width="4" height="12" rx="1" fill="#fff"/></svg>' },
+      { id: 'tving', name: '티빙', svg: '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="3"/><polygon points="8,6 18,12 8,18" fill="#fff"/></svg>' },
+      { id: 'youtube', name: '유튜브', svg: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><polygon points="9,9 9,15 16,12" fill="#fff"/></svg>' }
+    ];
+
+    let map, autocomplete, geocoder, markers = [], tempMarker = null, entries = [];
+    let currentLatLng = null, currentRating = 0;
+    let mapProjectionOverlay = null;
+
+    function initApp() {
+      if (!GOOGLE_API_KEY || GOOGLE_API_KEY === 'AIzaSyA-9ndPm4yBQG-74UnrxGPDczvkWqlNojE') {
+        document.getElementById('apiWarning').style.display = 'flex';
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_API_KEY}&libraries=places&callback=initMap`;
+      script.async = true; document.head.appendChild(script);
+      loadEntries();
+      renderOTTGrid();
+    }
+
+    function initMap() {
+      geocoder = new google.maps.Geocoder();
+      map = new google.maps.Map(document.getElementById('map'), {
+        center: { lat: 37.5665, lng: 126.9780 },
+        zoom: 13,
+        minZoom: 3, // 7. 세계지도가 보일 만큼 축소 가능
+        mapTypeControl: false,
+        styles: [
+            /* 1, 8, 14, 15. 지도 스타일 통합 (파란 선 제거, POI 회색화, 흰색 메우기) */
+            { "featureType": "water", "elementType": "geometry", "stylers": [{ "color": "#9FB1C0" }] },
+            { "featureType": "landscape", "elementType": "geometry", "stylers": [{ "color": "#E5DFD3" }] },
+            { "featureType": "landscape.natural", "elementType": "geometry", "stylers": [{ "color": "#9BB08D" }] },
+            { "featureType": "poi", "elementType": "geometry", "stylers": [{ "color": "#D6CFBC" }] },
+            { "featureType": "poi", "elementType": "labels.text.fill", "stylers": [{ "color": "#757575" }] },
+            { "featureType": "poi", "elementType": "labels.icon", "stylers": [{ "saturation": -100 }, { "lightness": 20 }] },
+            { "featureType": "road", "elementType": "geometry", "stylers": [{ "color": "#ffffff" }] },
+            { "featureType": "road", "elementType": "labels", "stylers": [{ "visibility": "off" }] },
+            { "featureType": "transit", "stylers": [{ "visibility": "off" }] } 
+        ]
+      });
+
+      mapProjectionOverlay = new google.maps.OverlayView();
+      mapProjectionOverlay.onAdd = function() {};
+      mapProjectionOverlay.draw = function() {};
+      mapProjectionOverlay.setMap(map);
+
+      // 5. 검색창 연관검색어 기능 (Places API)
+      const input = document.getElementById('searchInput');
+      autocomplete = new google.maps.places.Autocomplete(input);
+      autocomplete.bindTo('bounds', map);
+      autocomplete.addListener('place_changed', () => {
+        const place = autocomplete.getPlace();
+        if (place.geometry) { map.panTo(place.geometry.location); map.setZoom(16); }
+      });
+
+      setupLongPress();
+      renderAllMarkers();
+    }
+
+    // 버그 수정: 줌/드래그 시 창 뜨는 현상 방지 로직 포함
+    function setupLongPress() {
+      const mapDiv = document.getElementById('map');
+      let timer, moved = false;
+      const start = (e) => {
+        moved = false;
+        timer = setTimeout(() => {
+          if (!moved) {
+            const touch = e.touches ? e.touches[0] : e;
+            const projection = mapProjectionOverlay.getProjection();
+            const rect = mapDiv.getBoundingClientRect();
+            const latLng = projection.fromContainerPixelToLatLng(new google.maps.Point(touch.clientX - rect.left, touch.clientY - rect.top));
+            onLongPress(latLng);
+          }
+        }, 700);
+      };
+      const move = () => { moved = true; clearTimeout(timer); };
+      const end = () => clearTimeout(timer);
+
+      mapDiv.addEventListener('mousedown', start);
+      mapDiv.addEventListener('mousemove', move);
+      mapDiv.addEventListener('mouseup', end);
+      mapDiv.addEventListener('touchstart', start);
+      mapDiv.addEventListener('touchmove', move);
+      mapDiv.addEventListener('touchend', end);
+      // 줌 변경 시에도 롱프레스 취소
+      map.addListener('zoom_changed', () => { moved = true; clearTimeout(timer); });
+    }
+
+    function onLongPress(latLng) {
+      currentLatLng = latLng;
+      if (tempMarker) tempMarker.setMap(null);
+      tempMarker = new google.maps.Marker({ position: latLng, map: map, animation: google.maps.Animation.DROP });
+      
+      geocoder.geocode({ location: latLng }, (results, status) => {
+        const addrInput = document.getElementById('selectedAddressInput');
+        addrInput.value = (status === 'OK' && results[0]) ? results[0].formatted_address : "";
+        openPanel('add');
+      });
+    }
+
+    function handleImage(input) {
+      const file = input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = document.getElementById('imgPreview');
+        img.src = e.target.result; img.style.display = 'block';
+        document.getElementById('fileBox').classList.add('has-img');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeImage() {
+      document.getElementById('inputImage').value = '';
+      document.getElementById('imgPreview').style.display = 'none';
+      document.getElementById('fileBox').classList.remove('has-img');
+    }
+
+    function setRating(n) {
+      currentRating = n;
+      document.getElementById('inputRating').value = n;
+      document.querySelectorAll('.star').forEach((s, i) => s.classList.toggle('filled', i < n));
+    }
+
+    function renderOTTGrid() {
+      const grid = document.getElementById('ottGrid');
+      grid.innerHTML = OTT_DATA.map(ott => `<div class="ott-btn" onclick="toggleOTT('${ott.id}', this)">${ott.svg}<span>${ott.name}</span></div>`).join('');
+    }
+
+    function toggleOTT(id, el) { el.classList.toggle('active'); }
+
+    function saveEntry() {
+      const title = document.getElementById('inputTitle').value.trim();
+      const address = document.getElementById('selectedAddressInput').value.trim();
+      if (!title) { showToast('제목을 입력해주세요'); return; }
+
+      const entry = {
+        id: Date.now(), lat: currentLatLng.lat(), lng: currentLatLng.lng(),
+        address, title, rating: currentRating, memo: document.getElementById('inputMemo').value,
+        image: document.getElementById('imgPreview').src,
+        type: document.querySelector('.type-btn.active').dataset.type
+      };
+
+      entries.push(entry);
+      persist(); addMarker(entry);
+      closePanel(); resetForm();
+      showToast('기록이 저장되었습니다');
+    }
+
+    function persist() { localStorage.setItem('cinemap_entries', JSON.stringify(entries)); }
+    function loadEntries() { const raw = localStorage.getItem('cinemap_entries'); if (raw) entries = JSON.parse(raw); }
+
+    function addMarker(entry) {
+      const marker = new google.maps.Marker({
+        position: { lat: entry.lat, lng: entry.lng },
+        map: map,
+        icon: {
+            path: google.maps.SymbolPath.BACKWARD_CLOSED_ARROW,
+            scale: 6, fillColor: '#1c1c1e', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2
+        }
+      });
+      marker.addListener('click', () => {
+          const info = new google.maps.InfoWindow({ content: `<div style="padding:10px;"><b>${entry.title}</b><br>${entry.memo}</div>` });
+          info.open(map, marker);
+      });
+      markers.push({ marker, entry });
+    }
+
+    function renderAllMarkers() { entries.forEach(addMarker); }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    function openPanel(tab) { document.getElementById('sidePanel').classList.add('open'); if(tab) switchTab(tab); }
+    function closePanel() { document.getElementById('sidePanel').classList.remove('open'); }
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', (tab === 'add' && t.textContent === '등록하기') || (tab === 'list' && t.textContent === '내 기록')));
+      document.getElementById('addTab').style.display = tab === 'add' ? 'block' : 'none';
+      document.getElementById('listTab').style.display = tab === 'list' ? 'block' : 'none';
+    }
+
+    function resetForm() {
+      document.getElementById('inputTitle').value = '';
+      document.getElementById('inputMemo').value = '';
+      setRating(0); removeImage();
+      if(tempMarker) tempMarker.setMap(null);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
